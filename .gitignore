@@ -1,0 +1,16 @@
+# nunca commitar credenciais
+.env
+*.env
+.env.*
+
+# dados de usuário do n8n
+n8n_data/
+
+# backups locais
+backups/
+*.bak
+
+# sistema
+.DS_Store
+Thumbs.db
+*.swp
