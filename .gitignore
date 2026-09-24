@@ -1,7 +1,7 @@
 # nunca commitar credenciais
 .env
 *.env
-.env.*
+.env
 
 # dados de usuário do n8n
 n8n_data/
@@ -14,3 +14,4 @@ backups/
 .DS_Store
 Thumbs.db
 *.swp
+!.env.example

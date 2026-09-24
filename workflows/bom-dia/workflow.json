@@ -1,6 +1,104 @@
 {
-  "name": "Bom Dia Inteligente",
-  "nodes": [],
-  "note": "Workflow exportado sem credenciais. Importe no n8n e configure as credenciais manualmente.",
-  "version": 1
+  "name": "Bom dia Donna - 06:00",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "df6aaf68-16b8-4c24-9ee7-f3dadfdc2916",
+      "name": "Agendamento 06:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://wttr.in/Planaltina,BR?format=j1",
+        "options": {}
+      },
+      "id": "f3b0d876-86b2-458c-ab6a-a007e6fbd21d",
+      "name": "Clima Planaltina",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst fs = require('fs');\n\n// n8n v2: pegar JSON da resposta HTTP do nó anterior\nconst raw = $input.first().json;\n\n// wttr.in retorna direto ou aninhado — detectar estrutura\nlet weatherData = raw;\nif (!raw.current_condition && raw.body) {\n  try { weatherData = JSON.parse(raw.body); } catch(e) { weatherData = raw.body; }\n}\nif (!weatherData.current_condition && raw.data) {\n  weatherData = typeof raw.data === 'string' ? JSON.parse(raw.data) : raw.data;\n}\n\n// Debug: se ainda undefined, retornar erro descritivo\nif (!weatherData.current_condition) {\n  return [{ json: { waBody: `Briefing — erro ao ler clima.\\nChaves disponíveis: ${Object.keys(raw).join(', ')}\\n\\n— D.` } }];\n}\n\n// --- Extrair clima ---\nconst current = weatherData.current_condition[0] ?? {};\nconst forecast = weatherData.weather[0] ?? {};\nconst temp = current.temp_C ?? '?';\nconst sensacao = current.FeelsLikeC ?? '?';\nconst minTemp = forecast.mintempC ?? '?';\nconst maxTemp = forecast.maxtempC ?? '?';\n\nconst hourly = forecast.hourly ?? [];\nconst maxRain = hourly.reduce((max, h) => Math.max(max, parseInt(h.chanceofrain || 0)), 0);\nconst totalPrecip = hourly.reduce((sum, h) => sum + parseFloat(h.precipMM || 0), 0);\nconst alertaChuva = (maxRain > 40 || totalPrecip > 2) ? '\\n⚠ Chuva prevista — leva a guarda.' : '';\n\n// --- Ler tarefas ---\nlet tarefasText = '';\ntry {\n  const md = fs.readFileSync('/vault/00_SISTEMA/Tarefas-do-dia.md', 'utf-8');\n  const matches = [...md.matchAll(/^- \\[ \\] (.+)$/gm)].slice(0, 5);\n  tarefasText = matches.length > 0\n    ? matches.map(m => `• ${m[1].trim()}`).join('\\n')\n    : '• Nenhuma pendência registrada.';\n} catch (e) {\n  tarefasText = '• Arquivo de tarefas não encontrado.';\n}\n\n// --- Frase do dia ---\nconst frases = [\"Sistemas falham. Você não. — D.\", \"O firewall mais robusto é a disciplina de não abrir o que não devia. Vai trabalhar. — D.\", \"Hoje você compila ou hoje você quebra. Não tem terceira opção. — D.\", \"Clareza é poder. Quem não sabe o que quer, aceita qualquer coisa. — D.\", \"Código sem teste é uma aposta. E você não é jogador. — D.\", \"Foco não é talento. É escolha. Faça a escolha. — D.\", \"O sistema não liga para a sua motivação. Entrega ou entrega. — D.\", \"Errar rápido é vantagem. Errar lento é colapso. — D.\", \"A maioria desiste na etapa dois. Seja quem chega na etapa dez. — D.\", \"Prioridade é o que você faz primeiro, não o que você chama de urgente. — D.\", \"Vulnerabilidade não avisada é brecha. Conheça o seu sistema por dentro. — D.\", \"Documentação é memória. Quem não documenta, esquece e refaz. — D.\", \"Root access não é privilégio, é responsabilidade. Use com cuidado. — D.\", \"O problema mais perigoso é o que você ainda não viu. Fique atento. — D.\", \"Automação não é preguiça. É tempo comprado para pensar. — D.\", \"Uma boa pergunta no início vale mais que uma semana de retrabalho. — D.\", \"Backup não é opcional. Quem acha que é, aprendeu da pior forma. — D.\", \"Eficiência não grita. Funciona. — D.\", \"O terminal não mente. Os logs estão lá, é só ler. — D.\", \"Urgência é a desculpa de quem não planejou. Planeje. — D.\", \"Seu melhor trabalho acontece antes do barulho começar. Aproveite a manhã. — D.\", \"Refatorar cedo é cirurgia. Refatorar tarde é amputação. — D.\", \"Nenhum sistema é seguro. A questão é quanto tempo ele resiste. — D.\", \"Consistência bate talento no longo prazo. Todo dia. — D.\", \"Quem controla o tempo, controla o output. Comece agora. — D.\", \"Debug é investigação. Não chute. Leia os dados. — D.\", \"Saber o que não fazer é tão crítico quanto saber o que fazer. — D.\", \"Um processo claro produz resultado previsível. Caos produz caos. — D.\", \"A falha do sistema começa no descuido humano. Não descuide. — D.\", \"Quem domina o contexto, domina a conversa. Sempre. — D.\", \"Complexidade desnecessária é bug disfarçado de feature. — D.\", \"O código que você não escreveu não tem bug. Escreva só o necessário. — D.\", \"Dependência não gerenciada é risco não assumido. — D.\", \"Versionar é ter memória. Quem não versiona, repete erros antigos. — D.\", \"Performance é feature. Lentidão é falha silenciosa. — D.\", \"O sistema mais seguro é o que tem menos superfície de ataque. Simplifique. — D.\", \"Quem não monitora, descobre o problema pelo usuário. — D.\", \"Solução elegante é aquela que resolve sem explicação. — D.\", \"Aprender sem aplicar é só armazenamento. Aplique. — D.\", \"O melhor momento para corrigir foi ontem. O segundo melhor é agora. — D.\", \"Disciplina é o que executa quando a motivação vai embora. — D.\", \"Ambiente controlado, mente controlada. Organize o espaço primeiro. — D.\", \"Quem sabe onde está, sabe para onde vai. Tenha clareza do ponto atual. — D.\", \"Velocidade sem direção é esforço desperdiçado. — D.\", \"O hacker não força a porta. Encontra a que está mal fechada. — D.\", \"Conhecer o sistema por dentro é a única vantagem real. — D.\", \"Silêncio antes de responder não é fraqueza. É precisão. — D.\", \"Cada tarefa não feita hoje é juros que você paga amanhã. — D.\", \"Funcionalidade entregue vale mais que funcionalidade perfeita no papel. — D.\", \"O próximo nível exige o que você ainda não fez. Comece. — D.\"];\nconst now = new Date();\nconst start = new Date(now.getFullYear(), 0, 0);\nconst dayOfYear = Math.floor((now - start) / 86400000);\nconst frase = frases[dayOfYear % frases.length];\n\nconst dias = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];\nconst meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];\nconst diaSemana = dias[now.getDay()];\nconst dia = now.getDate();\nconst mes = meses[now.getMonth()];\n\nconst waBody = `Briefing — ${diaSemana}, ${dia} de ${mes}\n\nClima\n${temp}°C, sensação ${sensacao}°C. Min ${minTemp}° / Max ${maxTemp}°.${alertaChuva}\n\nHoje\n${frase}\n\nPendências\n${tarefasText}\n\n— D.`;\n\nreturn [{ json: { waBody } }];\n"
+      },
+      "id": "3226b4a1-70b8-41e0-ac6c-dd956c0672dd",
+      "name": "Monta Briefing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const http = require('http');\n\nconst waBody = $input.first().json.waBody;\n\nconst payload = JSON.stringify({\n  number: '55DDNNNNNNNNN',\n  textMessage: { text: waBody }\n});\n\nconst result = await new Promise((resolve, reject) => {\n  const options = {\n    hostname: 'host.docker.internal',\n    port: 8080,\n    path: '/message/sendText/meu-whatsapp',\n    method: 'POST',\n    headers: {\n      'Content-Type': 'application/json',\n      'apikey': 'SUA_API_KEY',\n      'Content-Length': Buffer.byteLength(payload)\n    }\n  };\n\n  const req = http.request(options, res => {\n    let data = '';\n    res.on('data', chunk => data += chunk);\n    res.on('end', () => {\n      try {\n        const parsed = JSON.parse(data);\n        if (res.statusCode >= 400) reject(new Error(`Evolution API ${res.statusCode}: ${data}`));\n        else resolve(parsed);\n      } catch(e) { reject(new Error('Parse error: ' + data)); }\n    });\n  });\n\n  req.on('error', reject);\n  req.write(payload);\n  req.end();\n});\n\nreturn [{ json: { status: 'sent', evolutionStatus: result.status, msgId: result.key?.id } }];"
+      },
+      "id": "edaf0c79-917a-49e4-96ff-910e4934416a",
+      "name": "Envia WhatsApp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Agendamento 06:00": {
+      "main": [
+        [
+          {
+            "node": "Clima Planaltina",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clima Planaltina": {
+      "main": [
+        [
+          {
+            "node": "Monta Briefing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta Briefing": {
+      "main": [
+        [
+          {
+            "node": "Envia WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "America/Sao_Paulo",
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
 }

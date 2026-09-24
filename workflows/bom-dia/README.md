@@ -1,36 +1,30 @@
-# Workflow: Bom Dia Inteligente
+# Briefing Matinal — *cron + API + IA*
 
-## O que faz
+Todo dia às **06:00** monta um briefing com o clima real de Planaltina-GO e envia no WhatsApp.
 
-Todo dia às 07:00 dispara automaticamente, busca o clima atual da cidade, gera uma mensagem personalizada com Gemini AI e envia via WhatsApp.
-
-## Fluxo detalhado
+## Fluxo
 
 ```
-[Cron — 07:00 diário]
+[Schedule Trigger — 06:00 diário]
         ↓
-[HTTP Request — Open-Meteo API]
-  lat/lon de Planaltina-GO
-  retorna: temperatura, condição climática, precipitação
+[HTTP Request] clima real via wttr.in (Planaltina, BR)
         ↓
-[Gemini AI — generate message]
-  prompt com: data, temperatura, condição climática
-  instrução: gerar mensagem de bom dia, tom leve, 2-3 linhas
+[Code] monta o briefing (data, temperatura, condição, tom do dia)
         ↓
-[WhatsApp — Evolution API]
-  envia mensagem gerada para número configurado
+[Code] envia a mensagem no WhatsApp (Evolution API)
 ```
 
-## Credenciais necessárias
+## Por que importa
 
-| Credencial | Onde configurar |
-|------------|----------------|
-| Google Gemini API Key | Google AI Studio → API Keys |
-| Evolution API URL + Key | instância Evolution API local |
+Automação agendada ponta a ponta: consumir uma API pública, transformar o dado em
+uma mensagem útil e entregá-la sozinha, todo dia, sem ninguém apertar botão.
 
-## Nós no n8n
+## Nós (4)
 
-- `Schedule Trigger` — cron `0 7 * * *`
-- `HTTP Request` — GET Open-Meteo API (gratuito, sem auth)
-- `Google Gemini Chat Model` — modelo `gemini-1.5-flash`
-- `WhatsApp` — nó Evolution API ou HTTP Request
+`Schedule Trigger` · `HTTP Request` (wttr.in) · `Code` (briefing) · `Code` (envio WhatsApp)
+
+## Credenciais
+
+| Credencial | Via |
+|------------|-----|
+| Evolution API (WhatsApp) | variável de ambiente `EVOLUTION_APIKEY` |

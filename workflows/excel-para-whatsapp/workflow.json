@@ -1,0 +1,308 @@
+{
+  "name": "Ferramenta - Enviar dados do Excel no WhatsApp",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "numero"
+            },
+            {
+              "name": "filtro"
+            },
+            {
+              "name": "colunas"
+            }
+          ]
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "Chamado pelo Agente de IA",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.URL_PLANILHA }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "name": "Baixar a planilha (.xlsx)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "data",
+        "options": {
+          "headerRow": true,
+          "rawData": false
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "name": "Ler as linhas do Excel",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Filtra as linhas pedidas pelo agente e monta a tabela em texto monoespacado.\n// O WhatsApp preserva alinhamento dentro de bloco ``` — e so assim a tabela nao quebra no celular.\n\nconst filtro  = ($('Chamado pelo Agente de IA').first().json.filtro  || '').toLowerCase().trim();\nconst colunasPedidas = ($('Chamado pelo Agente de IA').first().json.colunas || '')\n  .split(',').map(c => c.trim()).filter(Boolean);\n\nlet linhas = items.map(i => i.json);\n\n// Filtro livre: casa com qualquer campo da linha\nif (filtro) {\n  linhas = linhas.filter(l =>\n    Object.values(l).some(v => String(v ?? '').toLowerCase().includes(filtro))\n  );\n}\n\nif (linhas.length === 0) {\n  return [{ json: { vazio: true, total: 0, tabela: 'Nenhuma linha encontrada para esse filtro.' } }];\n}\n\n// Colunas: usa as pedidas pelo agente, ou todas as da planilha\nconst colunas = colunasPedidas.length ? colunasPedidas : Object.keys(linhas[0]);\n\n// Largura de cada coluna = maior conteudo, com teto de 18 para nao estourar a tela\nconst larg = {};\nfor (const c of colunas) {\n  larg[c] = Math.min(18, Math.max(c.length, ...linhas.map(l => String(l[c] ?? '').length)));\n}\n\nconst corta = (txt, n) => {\n  const s = String(txt ?? '');\n  return (s.length > n ? s.slice(0, n - 1) + '…' : s).padEnd(n);\n};\n\nconst cabecalho = colunas.map(c => corta(c, larg[c])).join(' | ');\nconst separador = colunas.map(c => '-'.repeat(larg[c])).join('-+-');\nconst corpo = linhas.map(l => colunas.map(c => corta(l[c], larg[c])).join(' | '));\n\nconst tabela = ['```', cabecalho, separador, ...corpo, '```'].join('\\n');\n\nreturn [{\n  json: {\n    vazio: false,\n    total: linhas.length,\n    tabela,\n    linhasFiltradas: linhas\n  }\n}];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "name": "Filtrar linhas e montar a tabela",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-1",
+              "leftValue": "={{ $json.total }}",
+              "rightValue": 15,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000005",
+      "name": "Cabe como texto? (ate 15 linhas)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        420,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCIA }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_APIKEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"number\": \"{{ $('Chamado pelo Agente de IA').first().json.numero }}\",\n  \"text\": {{ JSON.stringify($json.tabela) }}\n}",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000006",
+      "name": "Enviar tabela no WhatsApp (texto)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "dados-filtrados.xlsx",
+          "sheetName": "Dados"
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000007",
+      "name": "Gerar Excel so com o filtrado",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL }}/message/sendMedia/{{ $env.EVOLUTION_INSTANCIA }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_APIKEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"number\": \"{{ $('Chamado pelo Agente de IA').first().json.numero }}\",\n  \"mediatype\": \"document\",\n  \"mimetype\": \"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\",\n  \"fileName\": \"dados-filtrados.xlsx\",\n  \"caption\": \"Segue a planilha com as linhas solicitadas.\",\n  \"media\": \"{{ $binary.data.data }}\"\n}",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000008",
+      "name": "Enviar planilha no WhatsApp (arquivo)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "set-1",
+              "name": "resposta",
+              "value": "={{ $('Filtrar linhas e montar a tabela').first().json.vazio ? 'Nao encontrei nenhuma linha com esse filtro na planilha.' : 'Enviei ' + $('Filtrar linhas e montar a tabela').first().json.total + ' linha(s) da planilha no WhatsApp.' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000009",
+      "name": "Devolver resposta ao Agente",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1140,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Chamado pelo Agente de IA": {
+      "main": [
+        [
+          {
+            "node": "Baixar a planilha (.xlsx)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baixar a planilha (.xlsx)": {
+      "main": [
+        [
+          {
+            "node": "Ler as linhas do Excel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler as linhas do Excel": {
+      "main": [
+        [
+          {
+            "node": "Filtrar linhas e montar a tabela",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar linhas e montar a tabela": {
+      "main": [
+        [
+          {
+            "node": "Cabe como texto? (ate 15 linhas)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cabe como texto? (ate 15 linhas)": {
+      "main": [
+        [
+          {
+            "node": "Enviar tabela no WhatsApp (texto)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gerar Excel so com o filtrado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar tabela no WhatsApp (texto)": {
+      "main": [
+        [
+          {
+            "node": "Devolver resposta ao Agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gerar Excel so com o filtrado": {
+      "main": [
+        [
+          {
+            "node": "Enviar planilha no WhatsApp (arquivo)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar planilha no WhatsApp (arquivo)": {
+      "main": [
+        [
+          {
+            "node": "Devolver resposta ao Agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

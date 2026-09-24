@@ -1,0 +1,135 @@
+{
+  "name": "Tálamo — Roteador de Notas (Nextvault)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "interval": 30
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "trigger",
+      "name": "Trigger 30min"
+    },
+    {
+      "parameters": {
+        "operation": "list",
+        "folderPath": "/home/USER/Documentos/Nextvault/10_INBOX",
+        "options": {
+          "include": "*.md"
+        }
+      },
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "id": "list_files",
+      "name": "List Files"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={\"contents\": [{\"parts\": [{\"text\": \"Analise esta nota do Obsidian e retorne APENAS um JSON com os campos folder, tags e summary.\\n\\nNota:\\n{{ $input.first().json.content }}\\n\\nPastas possíveis: 20_ESTUDOS/, 30_PROJETOS/31_Lads/32_Tinder-IESGO/, 40_TRABALHO/, 60_VIDA/\\nTags: #ai/claude-task, #ai/gemini-review\\nFormato: {\\\"folder\\\": \\\"pasta/\\\", \\\"tags\\\": \\\"#tag\\\", \\\"summary\\\": \\\"resumo\\\"}\" }]}]}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        440,
+        0
+      ],
+      "id": "gemini_router",
+      "name": "Gemini Router"
+    },
+    {
+      "parameters": {
+        "jsCode": "const { execSync } = require('child_process');\nconst data = $input.first().json;\nconst src = data.source_path;\nconst folder = data.folder;\nconst filename = data.filename;\nconst dest = `/vault/${folder}${filename}`;\nexecSync(`mv \"${src}\" \"${dest}\"`);\nreturn [{ json: { ...data, moved_to: dest } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "id": "move_file",
+      "name": "Move File"
+    },
+    {
+      "parameters": {
+        "jsCode": "const { execSync } = require('child_process');\nconst data = $input.first().json;\nconst folder = data.folder;\nconst summary = (data.summary ?? '').replace(/\"/g, '');\nconst statePath = `/vault/${folder}STATE.md`;\nexecSync(`echo \"- ${summary}\" >> \"${statePath}\"`);\nreturn [{ json: { status: 'logged', summary } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "id": "update_state",
+      "name": "Update State"
+    }
+  ],
+  "connections": {
+    "trigger": {
+      "main": [
+        [
+          {
+            "node": "list_files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "list_files": {
+      "main": [
+        [
+          {
+            "node": "gemini_router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "gemini_router": {
+      "main": [
+        [
+          {
+            "node": "move_file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "move_file": {
+      "main": [
+        [
+          {
+            "node": "update_state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

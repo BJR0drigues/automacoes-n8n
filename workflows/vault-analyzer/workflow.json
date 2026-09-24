@@ -1,6 +1,0 @@
-{
-  "name": "Vault Analyzer",
-  "nodes": [],
-  "note": "Workflow exportado sem credenciais. Importe no n8n e configure as credenciais manualmente.",
-  "version": 1
-}
